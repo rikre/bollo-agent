@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="color-scheme" content="dark">
+<title>个人中心 · Bollo 菠萝视频</title>
+<link rel="icon" href="bollo.svg">
+<link rel="stylesheet" href="style.css">
+<script defer src="assets.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<div id="stage">
+  <div id="toolbar">
+    <div class="row"><span class="live"></span>交互原型 <span class="hint">演示数据 · 仅在本机保存</span></div>
+    <div class="row">
+      <select id="role" aria-label="预览身份"><option>个人用户</option><option>团队普通成员</option><option>团队管理员</option></select>
+      <button data-act="reset" class="reset">重置演示</button>
+      <button data-act="menu" id="avatar" aria-label="头像菜单">林</button>
+    </div>
+  </div>
+  <div id="app"></div>
+</div>
+<dialog id="overlay"></dialog>
+<div id="toast" role="status"></div>
+</body></html>
