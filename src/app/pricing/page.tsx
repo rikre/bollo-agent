@@ -102,7 +102,7 @@ export default function PricingPage() {
       ],
       purchaseNotes: [
         "积分支付成功后即时到账，生成失败不扣费。",
-        "如需开具发票，请联系客服申请；发票服务仅支持团队版订单。",
+        "积分充值支付成功后，可在个人中心「开发票」申请普通发票。",
       ],
       cta: `支付 ¥${tier.price}`,
       onSuccessNote:
@@ -158,7 +158,7 @@ export default function PricingPage() {
       ],
       purchaseNotes: [
         "会员权益购买后即时生效，具体有效期以所购套餐为准。",
-        "如需开具发票，请联系客服申请；发票服务仅支持团队版订单。",
+        identity === "team" ? "团队版订单如需开票，请联系客服。" : "个人版会员订阅暂不支持开票。",
       ],
       cta: "确认订阅",
       onSuccessNote: "订阅成功，会员权益已即时生效",

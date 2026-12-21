@@ -90,7 +90,7 @@ export function CheckoutDialog({
               <ul className="mt-2 space-y-1 text-[11px] leading-relaxed text-white/50">
                 {(order.purchaseNotes ?? [
                   "权益购买后即时生效，虚拟数字商品不支持无理由退款或转让。",
-                  "如需开具发票，请联系客服申请，仅支持团队版订单。",
+                  "个人积分充值可在个人中心「开发票」申请开票，团队订单请联系客服。",
                 ]).map((note) => (
                   <li key={note} className="flex gap-1.5">
                     <span aria-hidden className="mt-1 size-1 shrink-0 rounded-full bg-brand/70" />
