@@ -9,12 +9,14 @@ import {
   ChevronRightIcon,
   BellIcon,
   GiftIcon,
+  FileTextIcon,
   UsersIcon,
   StarIcon,
   LogoutIcon,
   BuildingIcon,
 } from "@/components/icons";
 import { useAuth } from "@/components/auth-provider";
+import type { AccountTab } from "./account-dialog";
 import { UserAvatar } from "@/components/user-avatar";
 import { normalizeAdminRoles } from "@/lib/admin/rbac";
 
@@ -22,8 +24,8 @@ interface AccountDropdownProps {
   open: boolean;
   onClose: () => void;
   placement?: "bottom-right" | "top-center";
-  /** 打开账户管理弹框（个人资料 / 积分明细 / 邀请好友） */
-  onOpenAccount?: (tab: "profile" | "points" | "invite") => void;
+  /** 打开账户管理弹框（个人资料 / 积分明细 / 开发票 / 邀请好友） */
+  onOpenAccount?: (tab: AccountTab) => void;
   /** 打开 AI 水印设置子弹框 */
   onOpenWatermark?: () => void;
   /** 打开消息中心 */
@@ -141,7 +143,7 @@ export function AccountDropdown({
 
   const isMember = !!user && !["普通用户", "free"].includes(user.tier);
 
-  const openAccount = (tab: "profile" | "points" | "invite") => {
+  const openAccount = (tab: AccountTab) => {
     onClose();
     onOpenAccount?.(tab);
   };
@@ -293,6 +295,7 @@ export function AccountDropdown({
                   onOpenInviteCampaign?.();
                 }}
               />
+              <Row Icon={FileTextIcon} title="开发票" onClick={() => openAccount("invoice")} />
               {isAdmin && (
                 <Row
                   Icon={BuildingIcon}

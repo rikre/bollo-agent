@@ -26,7 +26,14 @@ function parseDate(value: string, fallbackDaysAgo = 0): Date {
 }
 
 async function main(): Promise<void> {
+  if (process.env.NODE_ENV === "production") throw new Error("请勿在生产环境重置演示数据");
+  if (await prisma.invoiceTitle.findFirst({ where: { userId: { not: MOCK_ADMIN_ID } } })) {
+    throw new Error("数据库中存在非演示用户的发票信息，请改用空的本地演示库");
+  }
   console.log("清空既有数据…");
+  await prisma.invoiceFile.deleteMany({ where: { application: { userId: MOCK_ADMIN_ID } } });
+  await prisma.invoiceApplication.deleteMany({ where: { userId: MOCK_ADMIN_ID } });
+  await prisma.invoiceTitle.deleteMany({ where: { userId: MOCK_ADMIN_ID } });
   // AdminAuditLog / CreditLedger 为 append-only（migration 触发器禁止行级 DELETE），改用 TRUNCATE 重置
   await prisma.$executeRawUnsafe('TRUNCATE "AdminAuditLog", "CreditLedger"');
   await prisma.usageLedger.deleteMany();
@@ -245,6 +252,16 @@ async function main(): Promise<void> {
       },
     });
   }
+
+  // 仅用于本地 mock 登录后演示账单与开票。收银台模拟支付不产生真实订单。
+  await prisma.order.create({
+    data: {
+      id: "DEMO-RECHARGE-001", userId: MOCK_ADMIN_ID, category: "recharge",
+      status: "paid", amountCent: 1000, credits: 100, channel: "wechat",
+      productSnapshot: { name: "积分充值" }, priceSnapshot: { amountCent: 1000 },
+      paidAt: new Date(),
+    },
+  });
 
   console.log("写入消费流水（含模型配置版本与价格快照）…");
   for (const item of INITIAL_ADMIN_STATE.usage) {

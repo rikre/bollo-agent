@@ -129,6 +129,7 @@ model User {
   creditAccounts   CreditAccount[]
   ledgers          CreditLedger[]
   orders           Order[]
+  invoiceTitles    InvoiceTitle[]
   usageRecords     UsageLedger[]
   operatedAudits   AdminAuditLog[] @relation("Operator")
   operatedLedgers  CreditLedger[]  @relation("LedgerOperator")
@@ -422,4 +423,60 @@ model AdminAuditLog {
   @@index([operatorId, createdAt])
   @@index([targetType, targetId, createdAt])
   @@index([createdAt])
+}
+
+enum InvoiceSubject {
+  personal
+  company
+}
+
+enum InvoiceStatus {
+  pending
+  issued
+  rejected
+}
+
+model InvoiceTitle {
+  id           String               @id @default(cuid())
+  userId       String
+  subject      InvoiceSubject
+  name         String
+  taxId        String               @default("")
+  email        String
+  createdAt    DateTime             @default(now())
+  user         User                 @relation(fields: [userId], references: [id])
+  applications InvoiceApplication[]
+
+  @@unique([userId, id])
+  @@unique([userId, subject, name, taxId, email])
+}
+
+/// 普通发票。申请时固定抬头和收件信息，后续不从常用抬头回填。
+model InvoiceApplication {
+  id              String          @id @default(cuid())
+  userId          String
+  requestId       String
+  titleId         String
+  title           InvoiceTitle    @relation(fields: [userId, titleId], references: [userId, id])
+  subject         InvoiceSubject
+  name            String
+  taxId           String
+  email           String
+  amountCent      Int
+  note            String          @default("")
+  status          InvoiceStatus   @default(pending)
+  rejectionReason String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  file            InvoiceFile?
+
+  @@unique([userId, requestId])
+  @@index([userId, createdAt])
+}
+
+/// 由开票服务回填，用户查询列表只取文件标识。
+model InvoiceFile {
+  applicationId String             @id
+  application   InvoiceApplication @relation(fields: [applicationId], references: [id])
+  pdf           Bytes
 }

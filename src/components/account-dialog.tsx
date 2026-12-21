@@ -3,6 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/components/auth-provider";
+import { InvoiceTab } from "./invoice-tab";
+import { useAccountData } from "./account-data";
+import { money } from "@/lib/invoices";
 import { UserAvatar } from "@/components/user-avatar";
 import {
   ArcoButton,
@@ -18,6 +21,7 @@ import {
   CoinsIcon,
   EditIcon,
   GiftIcon,
+  FileTextIcon,
   LayersIcon,
   LogoutIcon,
   MailIcon,
@@ -28,21 +32,6 @@ import {
   WeChatIcon,
   CloseIcon,
 } from "@/components/icons";
-
-/* ---------- Mock 数据 ---------- */
-
-const CHARGE_ROWS = [
-  { order: "22593283300458096302", type: "银行转账", amount: 100000, credits: 1000000, status: "已完成", created: ago(0, "16:50"), paid: ago(0, "15:50") },
-  { order: "22593283300445053032", type: "支付宝自动订阅", amount: 198, credits: 60000, status: "已完成", created: ago(3, "16:50"), paid: ago(3, "15:50") },
-  { order: "22593286045108383821", type: "银行转账", amount: 159000, credits: 1590000, status: "已取消", created: ago(5, "15:46"), paid: ago(5, "15:47") },
-  { order: "22586258470828345284", type: "支付宝充值", amount: 600, credits: 6000, status: "已完成", created: ago(9, "11:38"), paid: ago(9, "11:38") },
-  { order: "22575052026947602252", type: "微信充值", amount: 20000, credits: 200000, status: "已完成", created: ago(14, "17:16"), paid: ago(14, "17:16") },
-  { order: "22575052026947601253", type: "支付宝充值", amount: 1250, credits: 12500, status: "已完成", created: ago(18, "17:16"), paid: ago(18, "17:16") },
-  { order: "22575032042736753711", type: "微信充值", amount: 600, credits: 6000, status: "已取消", created: ago(22, "16:51"), paid: "-" },
-  { order: "22542535659234015147", type: "支付宝自动订阅", amount: 198, credits: 60000, status: "已完成", created: ago(27, "13:59"), paid: ago(27, "13:59") },
-  { order: "20121869203153881581", type: "银行转账", amount: 54000, credits: 540000, status: "已完成", created: ago(45, "19:27"), paid: ago(45, "18:27") },
-  { order: "20121869203171578081", type: "银行转账", amount: 100, credits: 1000, status: "已完成", created: ago(60, "15:31"), paid: ago(60, "15:31") },
-];
 
 /* ---------- 日期工具（相对今天生成演示数据） ---------- */
 
@@ -68,6 +57,8 @@ function ago(days: number, hm: string) {
   d.setHours(h, m, 0, 0);
   return `${isoDate(d)} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:00`;
 }
+
+/* ---------- 模拟积分与任务数据 ---------- */
 
 const POINTS_ROWS = [
   { time: ago(0, "16:56"), type: "编辑图片", order: 145303, points: -3, balance: 145300, detail: "角色[黑衣男]：生成一个新，图-基础图片-1" },
@@ -423,72 +414,96 @@ function ProfileTab({ onLogout }: { onLogout: () => void }) {
   );
 }
 
-/* ---------- 子页：积分充值（充值记录） ---------- */
+/* ---------- 子页：个人账单 ---------- */
 
-function ChargeTab() {
+const channels = { wechat: "微信支付", alipay: "支付宝", bank: "银行转账", balance: "余额支付" };
+const orderTypes = { recharge: "积分充值", membership: "会员订阅" };
+const orderStatuses = { paid: "支付成功", pending: "待支付", closed: "已关闭", refunded: "已退款" };
+
+type AccountOrder = {
+  id: string;
+  category: keyof typeof orderTypes;
+  channel: keyof typeof channels;
+  amountCent: number;
+  credits: number;
+  status: keyof typeof orderStatuses;
+  createdAt: string;
+  paidAt: string | null;
+};
+
+function OrderNumber({ id }: { id: string }) {
+  const [feedback, setFeedback] = useState("");
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(id);
+      setFeedback("已复制");
+    } catch {
+      setFeedback("请手动复制");
+    }
+  }
+  return (
+    <div className="flex items-center gap-1">
+      <span className="select-all font-mono text-[12px] text-muted-foreground">{id}</span>
+      <ArcoButton size="small" variant="text" aria-label={`复制订单号 ${id}`} onClick={copy}>
+        <span aria-live="polite">{feedback || "复制"}</span>
+      </ArcoButton>
+    </div>
+  );
+}
+
+function ChargeTab({ onInvoice }: { onInvoice: () => void }) {
+  const { data, fallback } = useAccountData<AccountOrder[]>("orders");
   const [filter, setFilter] = useState<RecordFilter>(defaultFilter);
-
-  const rows = CHARGE_ROWS.filter(
-    (r) =>
-      inRange(r.created, filter) &&
-      (filter.type === "全部" || r.type === filter.type) &&
-      (!filter.q || r.order.includes(filter.q)),
+  if (!data) return fallback;
+  const rows = data.filter((r) =>
+    inRange(isoDate(new Date(r.createdAt)), filter) &&
+    (filter.type === "全部" || orderTypes[r.category] === filter.type || channels[r.channel] === filter.type) &&
+    (!filter.status || orderStatuses[r.status] === filter.status) &&
+    (!filter.q || r.id.includes(filter.q)),
   );
 
   return (
     <div>
-      <h3 className="text-[15px] font-semibold text-white">充值记录</h3>
-
-      <RecordFilterBar
-        types={["银行转账", "微信充值", "支付宝充值", "支付宝自动订阅"]}
-        numberPlaceholder="订单号"
-        onApply={setFilter}
-      />
-
-      <ArcoTable label="充值记录" minWidth={1100}>
-          <thead>
-            <tr className="border-b border-white/[0.08] bg-white/[0.03]">
-              <th className={TH}>订单号</th>
-              <th className={TH}>可用类型</th>
-              <th className={TH}>充值金额</th>
-              <th className={TH}>充值积分</th>
-              <th className={TH}>支付状态</th>
-              <th className={TH}>创建时间</th>
-              <th className={TH}>支付时间</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="px-4 py-10 text-center text-[13px] text-white/35">
-                  该时间范围内暂无记录
-                </td>
-              </tr>
-            ) : (
-              rows.map((r) => (
-                <tr key={r.order} className="border-b border-white/[0.05] last:border-0 hover:bg-white/[0.02]">
-                  <td className={cn(TD, "font-mono text-[12px] text-white/60")}>{r.order}</td>
-                  <td className={TD}>{r.type}</td>
-                  <td className={TD}>¥{r.amount.toLocaleString()}</td>
-                  <td className={cn(TD, "text-success")}>+{r.credits.toLocaleString()}</td>
-                  <td className={TD}>
-                    <StatusPill status={r.status} />
-                  </td>
-                  <td className={cn(TD, "text-white/55")}>{r.created}</td>
-                  <td className={cn(TD, "text-white/55")}>{r.paid}</td>
-                </tr>
-              ))
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-[15px] font-semibold text-white">个人账单</h3>
+        <ArcoButton variant="primary" onClick={onInvoice}><FileTextIcon className="size-4" />开发票</ArcoButton>
+      </div>
+      <RecordFilterBar types={[...Object.values(orderTypes), ...Object.values(channels)]} statuses={Object.values(orderStatuses)}
+        numberPlaceholder="订单号" onApply={setFilter} />
+      <ArcoTable label="个人账单" minWidth={980}>
+        <thead>
+          <tr className="border-b border-border bg-white/[0.03]">
+            {["订单号", "购买类型", "支付方式", "金额", "积分", "支付状态", "创建时间", "支付时间"].map(
+              (label) => <th key={label} className={TH}>{label}</th>,
             )}
-          </tbody>
+          </tr>
+        </thead>
+        <tbody>
+          {!rows.length && (
+            <tr><td colSpan={8} className="py-10 text-center text-[13px] text-muted-foreground">暂无符合条件的订单</td></tr>
+          )}
+          {rows.map((r) => (
+            <tr key={r.id} className="border-b border-border last:border-0 hover:bg-white/[0.02]">
+              <td className={TD}><OrderNumber id={r.id} /></td>
+              <td className={TD}>{orderTypes[r.category]}</td>
+              <td className={TD}>{channels[r.channel]}</td>
+              <td className={TD}>{money(r.amountCent)}</td>
+              <td className={TD}>{r.credits.toLocaleString()}</td>
+              <td className={TD}><ArcoTag tone={r.status === "paid" ? "success" : "neutral"}>{orderStatuses[r.status]}</ArcoTag></td>
+              <td className={TD}>{new Date(r.createdAt).toLocaleString("zh-CN", { hour12: false })}</td>
+              <td className={TD}>{r.paidAt ? new Date(r.paidAt).toLocaleString("zh-CN", { hour12: false }) : "—"}</td>
+            </tr>
+          ))}
+        </tbody>
       </ArcoTable>
-      <Pager from={rows.length ? 1 : 0} to={rows.length} total={rows.length} />
+      <p className="mt-3 text-xs text-muted-foreground">共 {rows.length} 条订单。开票额度按全部符合条件的积分充值计算，不受筛选影响。</p>
     </div>
   );
 }
 
 /* ---------- 通用筛选栏（单号/日期/类型，默认最近 30 天） ---------- */
 
-type RecordFilter = { from: string; to: string; type: string; q: string };
+type RecordFilter = { from: string; to: string; type: string; q: string; status?: string };
 
 function defaultFilter(): RecordFilter {
   return { from: daysAgoIso(30), to: daysAgoIso(0), type: "全部", q: "" };
@@ -503,20 +518,23 @@ function inRange(time: string, f: RecordFilter) {
 
 function RecordFilterBar({
   types,
+  statuses,
   numberPlaceholder,
   onApply,
 }: {
   types: string[];
+  statuses?: string[];
   numberPlaceholder: string;
   onApply: (f: RecordFilter) => void;
 }) {
   const [from, setFrom] = useState(daysAgoIso(30));
   const [to, setTo] = useState(daysAgoIso(0));
   const [type, setType] = useState("全部");
+  const [status, setStatus] = useState("");
   const [q, setQ] = useState("");
 
   return (
-    <div className="mt-4 grid grid-cols-1 gap-3 rounded-lg bg-white/[0.03] p-4 ring-1 ring-white/[0.08] sm:grid-cols-2 xl:flex xl:flex-wrap xl:items-end">
+    <div className="mt-4 grid grid-cols-1 gap-3 rounded-lg bg-white/[0.03] p-4 ring-1 ring-white/[0.08] sm:flex sm:flex-wrap sm:items-end">
       <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
         单号
         <ArcoInput
@@ -524,7 +542,7 @@ function RecordFilterBar({
           onChange={(e) => setQ(e.target.value)}
           placeholder={numberPlaceholder}
           aria-label="单号查询"
-          className="w-full xl:w-[150px]"
+          className="w-full sm:w-[150px]"
         />
       </label>
       <div className="flex flex-col gap-1 text-[12px] text-muted-foreground sm:col-span-2">
@@ -546,7 +564,7 @@ function RecordFilterBar({
         </div>
       </div>
       <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
-        类型
+        {statuses ? "购买类型或方式" : "类型"}
         <ArcoSelect
           value={type}
           onChange={(e) => setType(e.target.value)}
@@ -558,19 +576,29 @@ function RecordFilterBar({
           ))}
         </ArcoSelect>
       </label>
-      <div className="flex gap-2 sm:col-span-2 xl:ml-auto">
+      {statuses && (
+        <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
+          支付状态
+          <ArcoSelect value={status} onChange={(e) => setStatus(e.target.value)} aria-label="支付状态">
+            <option value="">全部状态</option>
+            {statuses.map((item) => <option key={item}>{item}</option>)}
+          </ArcoSelect>
+        </label>
+      )}
+      <div className="flex gap-2 sm:ml-auto">
         <ArcoButton
           onClick={() => {
             setFrom(daysAgoIso(30));
             setTo(daysAgoIso(0));
             setType("全部");
+            setStatus("");
             setQ("");
             onApply(defaultFilter());
           }}
         >
           重置
         </ArcoButton>
-        <ArcoButton variant="primary" onClick={() => onApply({ from, to, type, q: q.trim() })}>
+        <ArcoButton variant="primary" onClick={() => onApply({ from, to, type, status, q: q.trim() })}>
           查询
         </ArcoButton>
       </div>
@@ -843,11 +871,12 @@ export function AiWatermarkDialog({ onClose }: { onClose: () => void }) {
 
 /* ---------- 账户管理主弹框 ---------- */
 
-export type AccountTab = "profile" | "charge" | "points" | "task" | "invite";
+export type AccountTab = "profile" | "charge" | "invoice" | "points" | "task" | "invite";
 
 const ACCOUNT_TABS: { id: AccountTab; label: string; Icon: React.ComponentType<{ className?: string }> }[] = [
   { id: "profile", label: "个人资料", Icon: UserIcon },
-  { id: "charge", label: "订单充值", Icon: CoinsIcon },
+  { id: "charge", label: "账单", Icon: CoinsIcon },
+  { id: "invoice", label: "开发票", Icon: FileTextIcon },
   { id: "points", label: "积分明细", Icon: RefreshCwIcon },
   { id: "task", label: "任务明细", Icon: LayersIcon },
   { id: "invite", label: "邀请好友", Icon: GiftIcon },
@@ -864,6 +893,7 @@ export function AccountDialog({
   onOpenWatermark: () => void;
   initialTab?: AccountTab;
 }) {
+  const { user, showLogin } = useAuth();
   const [tab, setTab] = useState<AccountTab>(initialTab);
 
   useEffect(() => {
@@ -929,9 +959,15 @@ export function AccountDialog({
         </aside>
 
         {/* 右侧内容 */}
-        <section aria-label="账户内容" className="min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 md:px-8 md:py-6">
+        <section key={tab} aria-label="账户内容" className="min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 md:px-8 md:py-6">
           {tab === "profile" && <ProfileTab onLogout={onClose} />}
-          {tab === "charge" && <ChargeTab />}
+          {(tab === "charge" || tab === "invoice") && (!user ? (
+            <ArcoButton onClick={() => { onClose(); showLogin(); }}>登录后查看账单和发票</ArcoButton>
+          ) : tab === "charge" ? (
+            <ChargeTab key={user.id} onInvoice={() => setTab("invoice")} />
+          ) : (
+            <InvoiceTab key={user.id} />
+          ))}
           {tab === "points" && <PointsTab />}
           {tab === "task" && <TaskTab />}
           {tab === "invite" && <InviteTab />}
