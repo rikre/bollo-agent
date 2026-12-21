@@ -60,10 +60,14 @@ describe.skipIf(!url)("个人开票与 PostgreSQL", () => {
     const list = await orders(request(userId));
     expect((await list.json()).data).toHaveLength(5);
     expect((await readInvoices(userId)).totalCent).toBe(1000);
-    const title = await saveTitle(other, personal);
+    const [title, concurrent] = await Promise.all([saveTitle(other, personal), saveTitle(other, personal)]);
+    expect(concurrent).toEqual(title);
     expect(await saveTitle(other, personal)).toEqual(title);
     await expect(applyForInvoice(userId, draft(title.id))).rejects.toMatchObject({ status: 404 });
     expect((await readInvoices(userId)).titles).toHaveLength(0);
+    await db.user.update({ where: { id: other }, data: { status: "disabled" } });
+    expect((await invoices(request(other))).status).toBe(403);
+    await db.user.update({ where: { id: other }, data: { status: "active" } });
   });
 
   it("并发提交不超额，重试复用原单，驳回恢复额度，已开票文件按归属读取", async () => {

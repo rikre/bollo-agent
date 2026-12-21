@@ -46,10 +46,15 @@ export function readInvoices(userId: string): Promise<InvoiceOverview> {
 
 export async function saveTitle(userId: string, input: unknown) {
   const title = { userId, ...titleSchema.parse(input) };
-  return getPrisma().invoiceTitle.upsert({
-    where: { userId_subject_name_taxId_email: title },
-    create: title, update: {}, select: { id: true, ...titleFields },
-  });
+  // 空 update 的 upsert 可能先查后插。重复保存时由唯一索引仲裁，再读同一条抬头。
+  const db = getPrisma();
+  const [, saved] = await db.$transaction([
+    db.invoiceTitle.createMany({ data: [title], skipDuplicates: true }),
+    db.invoiceTitle.findUniqueOrThrow({
+      where: { userId_subject_name_taxId_email: title }, select: { id: true, ...titleFields },
+    }),
+  ], { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
+  return saved;
 }
 
 export async function applyForInvoice(userId: string, input: unknown) {
